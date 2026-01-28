@@ -5,8 +5,12 @@
  */
 
 #include <Arduino.h>
+#include <OPAMP.h>
 #include <LiquidCrystal_I2C.h>
-// Mozzi is a polyphonic library
+// Mozzi is a polyphonic library for DAC output
+#include <MozziConfigValues.h>
+#define MOZZI_AUDIO_MODE MOZZI_OUTPUT_INTERNAL_DAC
+// #define MOZZI_AUDIO_PIN_1 A0
 #include <Mozzi.h>
 #include <MozziGuts.h>
 #include <Oscil.h>
@@ -39,17 +43,32 @@ boolean songPlaying = false;
 LiquidCrystal_I2C lcd(0x27,16,2);  
 
 void setup() {
+  OPAMP.begin(OPAMP_SPEED_HIGHSPEED);
 
-    for (int i = 0; i < 5; i++) {
-      pinMode(melodyLEDs[i], OUTPUT);
-    }
+  for (int i = 0; i < 5; i++) {
+    pinMode(melodyLEDs[i], OUTPUT);
+  }
 
-    Serial.begin(9600);
-    startMozzi();
+  Serial.begin(9600);
+  // Start Mozzi with 128Hz polling rate for control
+  startMozzi(128);
+  // 12 bit DAC resolution
+  analogWriteResolution(12);
 
-    lcd.init();       // initialize the lcd
-    lcd.backlight();  // turn on the backlight
-    lcd.clear();      // clear the entire LCD
+  lcd.init();       // initialize the lcd
+  lcd.backlight();  // turn on the backlight
+  lcd.clear();      // clear the entire LCD
+
+  Serial.println(
+    "Please Choose a song by entering a number:\n1: Jingle Bells\n2: Mary Had a Little Lamb\n 3:"
+  );
+
+  // Default LCD display
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.printstr("Choose a song");
+  lcd.setCursor(0, 1);
+  lcd.printstr("on the monitor");
 }
 
 void loop() {
@@ -58,6 +77,30 @@ void loop() {
   
   if(songPlaying) {
     updateSong();
+    updateLyrics();
+  }
+  else {
+    // Handle user Input with error checking
+    if (Serial.available()){
+      String input = Serial.readString();
+      // Non-numeric input returns 0
+      songIndex = input.toInt() - 1;
+      if(songIndex >= 0 && songIndex <= 2) {
+        songPlaying = true;
+        // Intialize global song variables
+        melodyIndex = 0;
+        harmonyIndex = 0;
+        melodyTimer = millis();
+        harmonyTimer = millis();
+        Serial.println("Playing song number " + input);
+      }
+      else  {
+        Serial.println("Invalid input!");
+        Serial.println(
+          "Please Choose a song by entering a number:\n1: Jingle Bells\n2: Mary Had a Little Lamb\n 3:"
+        );
+      }
+    }
   }
 }
 
@@ -68,42 +111,67 @@ void updateControl() {
 
   // Light up the appropriate LED
   for (int i = 0; i < 5; i++) {
-    digitalWrite(melodyLEDs[i], melodyFreq == ledNotes[i]);
+    digitalWrite(melodyLEDs[i], (melodyFreq == ledNotes[i]));
   }
 }
 
+// Method to control song timer logic
 void updateSong() {
   songPlaying = false;
 
-    // Check if the note needs to be advanced
-    if(melodyIndex < melodyLength && millis() - melodyTimer > pgm_read_word(melodyDurations[songIndex][melodyIndex])) {
-      melodyTimer = millis();
-      melodyIndex++;
-    }
-    if(harmonyIndex < harmonyLength && millis() - harmonyTimer > pgm_read_word(harmonyDurations[songIndex][harmonyIndex])) {
-      harmonyTimer = millis();
-      harmonyIndex++;
+  // Check if the note needs to be advanced
+  if((melodyIndex < melodyLength) && (millis() - melodyTimer) > (1000 / pgm_read_word(&melodyDurations[songIndex][melodyIndex]))) {
+    melodyTimer = millis();
+    melodyIndex++;
+  }
+  if((harmonyIndex < harmonyLength) && (millis() - harmonyTimer) > (1000 / pgm_read_word(&harmonyDurations[songIndex][harmonyIndex]))) {
+    harmonyTimer = millis();
+    harmonyIndex++;
+  }
+
+  // Set the correct frequency, play a rest if there are no more notes
+  // Only continue the song if either melody or frequency have notes left
+  if (melodyIndex < melodyLength)
+  {
+    melodyFreq = pgm_read_word(&melody[songIndex][melodyIndex]);
+    songPlaying = true;
+  }
+  else {
+    melodyFreq = 0;
+  }
+
+  if (harmonyIndex < harmonyLength)
+  {
+    harmonyFreq = pgm_read_word(&harmony[songIndex][harmonyIndex]);
+    songPlaying = true;
+  }
+  else {
+    harmonyFreq = 0;
+  }
+
+  // If the song has ended, perform some clean up
+  if(!songPlaying) {
+    Serial.println("Song Finished");
+    Serial.println(
+      "Please Choose a song by entering a number:\n1: Jingle Bells\n2: Mary Had a Little Lamb\n 3:"
+    );
+
+    for (int i = 0; i < 5; i++) {
+      digitalWrite(melodyLEDs[i], false);
     }
 
-    // Set the correct frequency, play a rest if there are no more notes
-    // Only continue the song if either melody or frequency have notes left
-    if (melodyIndex < melodyLength)
-    {
-      melodyFreq = pgm_read_word(melody[songIndex][melodyIndex]);
-      songPlaying = true;
-    }
-    else {
-      melodyFreq = 0;
-    }
+    // Default LCD display
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.printstr("Choose a song");
+    lcd.setCursor(0, 1);
+    lcd.printstr("on the monitor");
+  }
+}
 
-    if (harmonyIndex < harmonyLength)
-    {
-      harmonyFreq = pgm_read_word(harmony[songIndex][harmonyIndex]);
-      songPlaying = true;
-    }
-    else {
-      harmonyFreq = 0;
-    }
+// Method to display lyics across screen
+void updateLyrics() {
+
 }
 
 // Called internally by audioHook() very frequently

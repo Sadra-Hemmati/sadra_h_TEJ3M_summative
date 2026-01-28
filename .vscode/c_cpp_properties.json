@@ -13,6 +13,7 @@
         "C:\\Users\\sadra\\AppData\\Local\\Arduino15\\internal\\FixMath_1.0.9_3ce1eb911778e9df\\FixMath\\src/**",
         "C:\\Users\\sadra\\AppData\\Local\\Arduino15\\internal\\LiquidCrystal_I2C_1.1.2_940b959dacb977c8\\LiquidCrystal I2C/**",
         "C:\\Users\\sadra\\AppData\\Local\\Arduino15\\internal\\Mozzi_2.0.3_a90e3f62a6648c6f\\Mozzi/**",
+        "C:\\Users\\sadra\\AppData\\Local\\Arduino15\\internal\\arduino_renesas_uno_1.5.2_13accb25d0a9f684\\libraries\\OPAMP\\src/**",
         "C:\\Users\\sadra\\AppData\\Local\\Arduino15\\internal\\arduino_renesas_uno_1.5.2_13accb25d0a9f684\\libraries\\Wire/**"
       ],
       "forcedInclude": [
@@ -62,6 +63,7 @@
         "-IC:\\Users\\sadra\\AppData\\Local\\Arduino15\\internal\\FixMath_1.0.9_3ce1eb911778e9df\\FixMath\\src",
         "-IC:\\Users\\sadra\\AppData\\Local\\Arduino15\\internal\\LiquidCrystal_I2C_1.1.2_940b959dacb977c8\\LiquidCrystal I2C",
         "-IC:\\Users\\sadra\\AppData\\Local\\Arduino15\\internal\\Mozzi_2.0.3_a90e3f62a6648c6f\\Mozzi",
+        "-IC:\\Users\\sadra\\AppData\\Local\\Arduino15\\internal\\arduino_renesas_uno_1.5.2_13accb25d0a9f684\\libraries\\OPAMP\\src",
         "-IC:\\Users\\sadra\\AppData\\Local\\Arduino15\\internal\\arduino_renesas_uno_1.5.2_13accb25d0a9f684\\libraries\\Wire",
         "-iprefixC:\\Users\\sadra\\AppData\\Local\\Arduino15\\internal\\arduino_renesas_uno_1.5.2_13accb25d0a9f684",
         "@C:\\Users\\sadra\\AppData\\Local\\Arduino15\\internal\\arduino_renesas_uno_1.5.2_13accb25d0a9f684\\variants\\UNOWIFIR4/includes.txt",

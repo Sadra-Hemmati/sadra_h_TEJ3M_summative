@@ -1,5 +1,5 @@
 {
-  "port": "",
+  "port": "COM6",
   "configuration": "",
   "output": "build",
   "board": "arduino:renesas_uno:unor4wifi",
@@ -9,11 +9,14 @@
   "configurationRequired": false,
   "compile_profile": "Summative",
   "monitorPortSettings": {
-    "port": "",
-    "baudRate": 115200,
-    "lineEnding": "\r\n",
-    "dataBits": 8,
-    "parity": "none",
-    "stopBits": "one"
+    "settings": {
+      "port": "COM6",
+      "baudRate": 115200,
+      "lineEnding": "\r\n",
+      "dataBits": 8,
+      "parity": "none",
+      "stopBits": "one"
+    },
+    "profile_name": ""
   }
 }

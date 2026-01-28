@@ -4,10 +4,10 @@ profiles:
     platforms:
       - platform: arduino:renesas_uno (1.5.2)
     programmer: ""
-    port: COM3
+    port: COM5
     port_config:
-      baudrate: "115200"
-      lineEnding: "\r\n"
+      baudrate: "9600"
+      lineEnding: none
       bits: "8"
       parity: none
       stop_bits: one
