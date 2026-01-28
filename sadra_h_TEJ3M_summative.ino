@@ -41,7 +41,6 @@ unsigned long harmonyTimer;
 unsigned long melodyGapTimer;
 unsigned long harmonyGapTimer;
 unsigned long lyricsScrollTimer;
-unsigned long updateTimer;
 int lyricsScrollInterval;
 int lyricsLineIndex;
 String lyricsLines[15];  // Max ~15 lines for longest lyrics
@@ -49,9 +48,8 @@ int totalLyricsLines;
 bool melodyInGap = false;
 bool harmonyInGap = false;
 const int NOTE_GAP = 10;
-const int UPDATE_INTERVAL = 15;  // ~66Hz update rate
 
-boolean songPlaying = false;
+bool songPlaying = false;
 
 // Track last frequencies to avoid redundant updates
 int lastMelodyFreq = -1;
@@ -61,18 +59,19 @@ int lastHarmonyFreq = -1;
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 
 void setup() {
+  // Setup buzzer pin
   pinMode(BUZZER_PIN, OUTPUT);
 
+  // Start internal opamp
   OPAMP.begin(OPAMP_SPEED_HIGHSPEED);
 
+  // Setup LEDs
   for (int i = 0; i < 5; i++) {
     pinMode(melodyLEDs[i], OUTPUT);
   }
 
+  // Begin serial communication
   Serial.begin(9600);
-
-  // analogWave will be initialized when first note plays
-  // Don't call wave.sine(0) - it causes issues
 
   lcd.init();
   lcd.backlight();
@@ -88,17 +87,15 @@ void setup() {
   lcd.printstr("Choose a song");
   lcd.setCursor(0, 1);
   lcd.printstr("on the monitor");
-
-  updateTimer = millis();
 }
 
 void loop() {
-  // Update at regular intervals
-  if (millis() - updateTimer >= UPDATE_INTERVAL) {
-    updateTimer = millis();
-    updateControl();
-  }
+  handleInput();
+  updateControl();
+}
 
+// Helper method to handle user input
+void handleInput() {
   if (!songPlaying) {
     // Handle user Input with error checking
     if (Serial.available()) {
@@ -160,18 +157,12 @@ void loop() {
   }
 }
 
-// Called at ~66Hz to update song state and outputs
+// Called every loop iteration to update song state and outputs
 void updateControl() {
-  static byte lcdCounter = 0;
-
   // Update song state
   if (songPlaying) {
     updateSong();
-    // Only update LCD every 8th call (~8Hz) to reduce I2C overhead
-    if (++lcdCounter >= 8) {
-      lcdCounter = 0;
-      updateLyrics();
-    }
+    updateLyrics();
   }
 
   // Update melody on buzzer (only when frequency changes)
@@ -238,7 +229,7 @@ void updateSong() {
 
   // Set melody frequency
   if (melodyIndex < melodyLength && melodyDur > 0) {
-    if (melodyInGap && (millis() - melodyGapTimer) < NOTE_GAP) {
+    if (melodyInGap && (millis() - melodyGapTimer) < NOTE_GAP * 4/melodyDur) {
       melodyFreq = 0;
     } else {
       melodyInGap = false;
@@ -251,7 +242,7 @@ void updateSong() {
 
   // Set harmony frequency
   if (harmonyIndex < harmonyLength && harmonyDur > 0) {
-    if (harmonyInGap && (millis() - harmonyGapTimer) < NOTE_GAP) {
+    if (harmonyInGap && (millis() - harmonyGapTimer) < NOTE_GAP * 4/harmonyDur) {
       harmonyFreq = 0;
     } else {
       harmonyInGap = false;
@@ -292,6 +283,27 @@ void updateSong() {
   }
 }
 
+// Method to display lyrics across screen with vertical scrolling
+void updateLyrics() {
+  if (millis() - lyricsScrollTimer > lyricsScrollInterval) {
+    lyricsScrollTimer = millis();
+
+    // Display current two lines
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    if (lyricsLineIndex < totalLyricsLines) {
+      lcd.print(lyricsLines[lyricsLineIndex]);
+    }
+    lcd.setCursor(0, 1);
+    if (lyricsLineIndex + 1 < totalLyricsLines) {
+      lcd.print(lyricsLines[lyricsLineIndex + 1]);
+    }
+
+    // Advance to next line
+    lyricsLineIndex++;
+  }
+}
+
 // Splits lyrics into 16-char word-wrapped lines
 void splitLyricsIntoLines(String lyrics) {
   totalLyricsLines = 0;
@@ -316,26 +328,5 @@ void splitLyricsIntoLines(String lyrics) {
       lyricsLines[totalLyricsLines++] = lyrics.substring(start, end);
       start = end;
     }
-  }
-}
-
-// Method to display lyrics across screen with vertical scrolling
-void updateLyrics() {
-  if (millis() - lyricsScrollTimer > lyricsScrollInterval) {
-    lyricsScrollTimer = millis();
-
-    // Display current two lines
-    lcd.clear();
-    lcd.setCursor(0, 0);
-    if (lyricsLineIndex < totalLyricsLines) {
-      lcd.print(lyricsLines[lyricsLineIndex]);
-    }
-    lcd.setCursor(0, 1);
-    if (lyricsLineIndex + 1 < totalLyricsLines) {
-      lcd.print(lyricsLines[lyricsLineIndex + 1]);
-    }
-
-    // Advance to next line
-    lyricsLineIndex++;
   }
 }
