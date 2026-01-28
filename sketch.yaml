@@ -1,0 +1,17 @@
+profiles:
+  Summative:
+    fqbn: arduino:renesas_uno:unor4wifi
+    platforms:
+      - platform: arduino:renesas_uno (1.5.2)
+    programmer: ""
+    port: COM3
+    port_config:
+      baudrate: "115200"
+      lineEnding: "\r\n"
+      bits: "8"
+      parity: none
+      stop_bits: one
+    libraries:
+      - LiquidCrystal I2C (1.1.2)
+      - Mozzi (2.0.3)
+      - FixMath (1.0.9)
