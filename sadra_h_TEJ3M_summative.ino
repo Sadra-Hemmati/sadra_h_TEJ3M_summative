@@ -2,6 +2,14 @@
  * Author: Sadra Hemmati
  * Date: January 28th 2026
  * Description: TEJ3M Summative Project - Karaoke Machine
+ *
+ * This sketch implements a karaoke machine on the Arduino UNO R4 WiFi.
+ * Users select from three songs (Jingle Bells, Mary Had a Little Lamb,
+ * Ode to Joy) via Serial input. The melody plays through a passive buzzer
+ * on pin 11 using tone(), while harmony plays through the DAC (A0) using
+ * the analogWave library. A 16x2 I2C LCD displays scrolling lyrics synced
+ * to the song. Five LEDs on pins 3-7 light up to indicate which note
+ * (C4-G4) is currently playing in the melody.
  */
 
 #include <Arduino.h>
@@ -85,7 +93,7 @@ void setup() {
 }
 
 void loop() {
-  // Update at regular intervals (replaces Mozzi's updateControl)
+  // Update at regular intervals
   if (millis() - updateTimer >= UPDATE_INTERVAL) {
     updateTimer = millis();
     updateControl();
