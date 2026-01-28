@@ -5,31 +5,25 @@
  */
 
 #include <Arduino.h>
-#include <OPAMP.h>
 #include <LiquidCrystal_I2C.h>
-// Mozzi is a polyphonic library for DAC output
-#include <MozziConfigValues.h>
-#define MOZZI_AUDIO_RATE 16384
-#define MOZZI_AUDIO_MODE MOZZI_OUTPUT_INTERNAL_DAC
-// #define MOZZI_AUDIO_PIN_1 A0
-#include <Mozzi.h>
-#include <MozziGuts.h>
-#include <Oscil.h>
-#include <tables/sin2048_int8.h>
-// Contains pitchs, note values, durations ect...
+#include <analogWave.h>
+#include <OPAMP.h>
 #include "SongValues.h"
+
+// Buzzer on PWM pin 11 for melody (uses tone())
+const int BUZZER_PIN = 11;
+
+// analogWave for harmony on DAC (A0)
+analogWave wave(DAC);
+bool waveInitialized = false;
 
 int melodyFreq = 0;
 int harmonyFreq = 0;
 
 // Pins for melody LEDs
 const int melodyLEDs[5] = {3, 4, 5, 6, 7};
-//the note associated with each LED
+// The note associated with each LED
 const int ledNotes[5] = {NOTE_C4, NOTE_D4, NOTE_E4, NOTE_F4, NOTE_G4};
-
-// Limit to 2 notes at a time so that volume isn't limited too much
-Oscil<SIN2048_NUM_CELLS, MOZZI_AUDIO_RATE> melodyOsc(SIN2048_DATA);
-Oscil<SIN2048_NUM_CELLS, MOZZI_AUDIO_RATE> harmonyOsc(SIN2048_DATA);
 
 int songIndex;
 int melodyIndex;
@@ -39,6 +33,7 @@ unsigned long harmonyTimer;
 unsigned long melodyGapTimer;
 unsigned long harmonyGapTimer;
 unsigned long lyricsScrollTimer;
+unsigned long updateTimer;
 int lyricsScrollInterval;
 int lyricsLineIndex;
 String lyricsLines[15];  // Max ~15 lines for longest lyrics
@@ -46,14 +41,20 @@ int totalLyricsLines;
 bool melodyInGap = false;
 bool harmonyInGap = false;
 const int NOTE_GAP = 10;
+const int UPDATE_INTERVAL = 15;  // ~66Hz update rate
 
 boolean songPlaying = false;
 
+// Track last frequencies to avoid redundant updates
+int lastMelodyFreq = -1;
+int lastHarmonyFreq = -1;
 
 // Set the LCD address to 0x27 for a 16 chars and 2 line display
-LiquidCrystal_I2C lcd(0x27,16,2);  
+LiquidCrystal_I2C lcd(0x27, 16, 2);
 
 void setup() {
+  pinMode(BUZZER_PIN, OUTPUT);
+
   OPAMP.begin(OPAMP_SPEED_HIGHSPEED);
 
   for (int i = 0; i < 5; i++) {
@@ -61,14 +62,13 @@ void setup() {
   }
 
   Serial.begin(9600);
-  // Start Mozzi with 64Hz polling rate for control (less CPU load)
-  startMozzi(128);
-  // 12 bit DAC resolution
-  analogWriteResolution(12);
 
-  lcd.init();       // initialize the lcd
-  lcd.backlight();  // turn on the backlight
-  lcd.clear();      // clear the entire LCD
+  // analogWave will be initialized when first note plays
+  // Don't call wave.sine(0) - it causes issues
+
+  lcd.init();
+  lcd.backlight();
+  lcd.clear();
 
   Serial.println(
     "Please Choose a song by entering a number:\n1: Jingle Bells\n2: Mary Had a Little Lamb\n3: Ode to Joy"
@@ -80,19 +80,24 @@ void setup() {
   lcd.printstr("Choose a song");
   lcd.setCursor(0, 1);
   lcd.printstr("on the monitor");
+
+  updateTimer = millis();
 }
 
 void loop() {
-  // Mozzi class uses this method to control DAC on A0
-  audioHook();
-  
-  if(!songPlaying) {
+  // Update at regular intervals (replaces Mozzi's updateControl)
+  if (millis() - updateTimer >= UPDATE_INTERVAL) {
+    updateTimer = millis();
+    updateControl();
+  }
+
+  if (!songPlaying) {
     // Handle user Input with error checking
-    if (Serial.available()){
+    if (Serial.available()) {
       String input = Serial.readString();
       // Non-numeric input returns 0
       songIndex = input.toInt() - 1;
-      if(songIndex >= 0 && songIndex <= 2) {
+      if (songIndex >= 0 && songIndex <= 2) {
         songPlaying = true;
         // Initialize global song variables
         melodyIndex = 0;
@@ -125,7 +130,6 @@ void loop() {
         } else {
           lyricsScrollInterval = totalSongMs;
         }
-        // Serial.println("Lines: " + (String)totalLyricsLines + ", Interval: " + (String)lyricsScrollInterval + "ms, Total: " + (String)totalSongMs + "ms");
 
         Serial.println("Playing song number " + input);
 
@@ -138,7 +142,7 @@ void loop() {
           lcd.print(lyricsLines[1]);
         }
       }
-      else  {
+      else {
         Serial.println("Invalid input!");
         Serial.println(
           "Please Choose a song by entering a number:\n1: Jingle Bells\n2: Mary Had a Little Lamb\n3: Ode to Joy"
@@ -148,13 +152,11 @@ void loop() {
   }
 }
 
-// Mozzi calls this method at 64Hz
+// Called at ~66Hz to update song state and outputs
 void updateControl() {
   static byte lcdCounter = 0;
-  static int lastMelodyFreq = -1;
-  static int lastHarmonyFreq = -1;
 
-  // Update song state FIRST, then set oscillator frequencies
+  // Update song state
   if (songPlaying) {
     updateSong();
     // Only update LCD every 8th call (~8Hz) to reduce I2C overhead
@@ -164,13 +166,29 @@ void updateControl() {
     }
   }
 
-  // Only update oscillators when frequency actually changes
+  // Update melody on buzzer (only when frequency changes)
   if (melodyFreq != lastMelodyFreq) {
-    melodyOsc.setFreq(melodyFreq);
+    if (melodyFreq > 0) {
+      tone(BUZZER_PIN, melodyFreq);
+    } else {
+      noTone(BUZZER_PIN);
+    }
     lastMelodyFreq = melodyFreq;
   }
+
+  // Update harmony on DAC via analogWave (only when frequency changes)
   if (harmonyFreq != lastHarmonyFreq) {
-    harmonyOsc.setFreq(harmonyFreq);
+    if (harmonyFreq > 0) {
+      if (!waveInitialized) {
+        wave.sine(harmonyFreq);  // First call - initialize with sine wave
+        waveInitialized = true;
+      } else {
+        wave.freq(harmonyFreq);  // Subsequent calls - just change frequency
+      }
+    } else {
+      // Silence by setting very low frequency (wave doesn't have stop method)
+      wave.freq(1);  // Inaudible frequency
+    }
     lastHarmonyFreq = harmonyFreq;
   }
 
@@ -237,7 +255,12 @@ void updateSong() {
   }
 
   // If the song has ended, perform some clean up
-  if(!songPlaying) {
+  if (!songPlaying) {
+    noTone(BUZZER_PIN);
+    if (waveInitialized) {
+      wave.freq(1);  // Inaudible frequency for silence
+    }
+
     Serial.println("Song Finished");
     Serial.println(
       "Please Choose a song by entering a number:\n1: Jingle Bells\n2: Mary Had a Little Lamb\n3: Ode to Joy"
@@ -302,27 +325,4 @@ void updateLyrics() {
     // Advance to next line
     lyricsLineIndex++;
   }
-}
-
-AudioOutput updateAudio() {
-  // Always call .next() to keep oscillators in sync
-  int mel = melodyOsc.next();
-  int har = harmonyOsc.next();
-
-  // Mute inactive oscillators
-  if (melodyFreq == 0) mel = 0;
-  if (harmonyFreq == 0) har = 0;
-
-  // Scale to 12-bit zero-centered (fromNBit expects signed values!)
-  // Each oscillator outputs -128 to 127
-  int sample;
-  if (melodyFreq > 0 && harmonyFreq > 0) {
-    // Both active: sum is -256 to 254, scale to 12-bit
-    sample = (mel + har) << 3;  // -> -2048..2032
-  } else {
-    // One or none active: -128 to 127, scale to 12-bit
-    sample = (mel + har) << 4;  // -> -2048..2032
-  }
-
-  return MonoOutput::fromNBit(12, sample);
 }
