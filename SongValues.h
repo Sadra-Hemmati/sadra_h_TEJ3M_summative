@@ -45,9 +45,11 @@ const char lyrics_0[] PROGMEM = "Jingle Bells, Jingle Bells, Jingle all the Way,
 const char lyrics_1[] PROGMEM = "Mary had a little lamb, little lamb, little lamb. Mary had a little lamb, its fleece was white as snow.";
 const char* const lyrics[] PROGMEM = {lyrics_0, lyrics_1};
 
-// Retrieves lyrics for a song index into the provided buffer
-void getLyrics(int songIndex, char* buffer, int bufferSize) {
+// Retrieves lyrics for a song index as a String
+String getLyrics(int songIndex) {
+    char buffer[220];
     const char* ptr = (const char*)pgm_read_ptr(&lyrics[songIndex]);
-    strncpy_P(buffer, ptr, bufferSize - 1);
-    buffer[bufferSize - 1] = '\0';
+    strncpy_P(buffer, ptr, sizeof(buffer) - 1);
+    buffer[sizeof(buffer) - 1] = '\0';
+    return String(buffer);
 }

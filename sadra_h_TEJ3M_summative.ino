@@ -37,6 +37,11 @@ unsigned long melodyTimer;
 unsigned long harmonyTimer;
 unsigned long melodyGapTimer;
 unsigned long harmonyGapTimer;
+unsigned long lyricsScrollTimer;
+int lyricsScrollInterval;
+int lyricsLineIndex;
+String lyricsLines[15];  // Max ~15 lines for longest lyrics
+int totalLyricsLines;
 bool melodyInGap = false;
 bool harmonyInGap = false;
 const int NOTE_GAP = 10;
@@ -81,8 +86,8 @@ void loop() {
   audioHook();
   
   if(songPlaying) {
-    updateSong();
     updateLyrics();
+    updateSong();
   }
   else {
     // Handle user Input with error checking
@@ -97,7 +102,38 @@ void loop() {
         harmonyIndex = 0;
         melodyTimer = millis();
         harmonyTimer = millis();
+        lyricsScrollTimer = millis();
+
+        // Calculate total song duration from note durations
+        int totalSongMs = 0;
+        for (int i = 0; i < melodyLength; i++) {
+          int dur = pgm_read_word(&melodyDurations[songIndex][i]);
+          if (dur > 0) {
+            totalSongMs += 1000 / dur + NOTE_GAP;
+          }
+        }
+
+        // Split lyrics into lines and calculate scroll interval
+        splitLyricsIntoLines(getLyrics(songIndex));
+        lyricsLineIndex = 0;
+        // Divide song time by number of line transitions
+        if (totalLyricsLines > 1) {
+          lyricsScrollInterval = totalSongMs / (totalLyricsLines - 1);
+        } else {
+          lyricsScrollInterval = totalSongMs;
+        }
+        // Serial.println("Lines: " + (String)totalLyricsLines + ", Interval: " + (String)lyricsScrollInterval + "ms, Total: " + (String)totalSongMs + "ms");
+
         Serial.println("Playing song number " + input);
+
+        // Display first two lines of lyrics
+        lcd.clear();
+        lcd.setCursor(0, 0);
+        lcd.print(lyricsLines[0]);
+        lcd.setCursor(0, 1);
+        if (totalLyricsLines > 1) {
+          lcd.print(lyricsLines[1]);
+        }
       }
       else  {
         Serial.println("Invalid input!");
@@ -190,9 +226,52 @@ void updateSong() {
   }
 }
 
-// Method to display lyics across screen
-void updateLyrics() {
+// Splits lyrics into 16-char word-wrapped lines
+void splitLyricsIntoLines(String lyrics) {
+  totalLyricsLines = 0;
+  int start = 0;
 
+  while (start < lyrics.length() && totalLyricsLines < 15) {
+    int end = start + 16;
+
+    if (end >= lyrics.length()) {
+      // Last chunk
+      lyricsLines[totalLyricsLines++] = lyrics.substring(start);
+      break;
+    }
+
+    // Find last space within 16 chars for word wrap
+    int lastSpace = lyrics.lastIndexOf(' ', end);
+    if (lastSpace > start) {
+      lyricsLines[totalLyricsLines++] = lyrics.substring(start, lastSpace);
+      start = lastSpace + 1;
+    } else {
+      // No space found, hard cut at 16
+      lyricsLines[totalLyricsLines++] = lyrics.substring(start, end);
+      start = end;
+    }
+  }
+}
+
+// Method to display lyrics across screen with vertical scrolling
+void updateLyrics() {
+  if (millis() - lyricsScrollTimer > lyricsScrollInterval) {
+    lyricsScrollTimer = millis();
+
+    // Display current two lines
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    if (lyricsLineIndex < totalLyricsLines) {
+      lcd.print(lyricsLines[lyricsLineIndex]);
+    }
+    lcd.setCursor(0, 1);
+    if (lyricsLineIndex + 1 < totalLyricsLines) {
+      lcd.print(lyricsLines[lyricsLineIndex + 1]);
+    }
+
+    // Advance to next line
+    lyricsLineIndex++;
+  }
 }
 
 // Called internally by audioHook() very frequently
