@@ -131,9 +131,9 @@ void loop() {
 
         // Split lyrics into lines and calculate scroll interval
         splitLyricsIntoLines(getLyrics(songIndex));
-        lyricsLineIndex = 0;
-        // Divide song time by number of line transitions
-        if (totalLyricsLines > 1) {
+        lyricsLineIndex = 1;  // Start at 1 since lines [0,1] are shown initially
+        // Divide song time by number of line transitions (need totalLyricsLines-1 scrolls)
+        if (totalLyricsLines > 2) {
           lyricsScrollInterval = totalSongMs / (totalLyricsLines - 1);
         } else {
           lyricsScrollInterval = totalSongMs;
@@ -260,6 +260,11 @@ void updateSong() {
     songPlaying = true;
   } else {
     harmonyFreq = 0;
+  }
+
+  // Keep song playing until lyrics finish scrolling
+  if (lyricsLineIndex < totalLyricsLines) {
+    songPlaying = true;
   }
 
   // If the song has ended, perform some clean up
