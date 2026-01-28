@@ -70,7 +70,7 @@ void setup() {
   lcd.clear();      // clear the entire LCD
 
   Serial.println(
-    "Please Choose a song by entering a number:\n1: Jingle Bells\n2: Mary Had a Little Lamb\n 3:"
+    "Please Choose a song by entering a number:\n1: Jingle Bells\n2: Mary Had a Little Lamb\n3: Ode to Joy"
   );
 
   // Default LCD display
@@ -138,7 +138,7 @@ void loop() {
       else  {
         Serial.println("Invalid input!");
         Serial.println(
-          "Please Choose a song by entering a number:\n1: Jingle Bells\n2: Mary Had a Little Lamb\n 3:"
+          "Please Choose a song by entering a number:\n1: Jingle Bells\n2: Mary Had a Little Lamb\n3: Ode to Joy"
         );
       }
     }
@@ -210,7 +210,7 @@ void updateSong() {
   if(!songPlaying) {
     Serial.println("Song Finished");
     Serial.println(
-      "Please Choose a song by entering a number:\n1: Jingle Bells\n2: Mary Had a Little Lamb\n 3:"
+      "Please Choose a song by entering a number:\n1: Jingle Bells\n2: Mary Had a Little Lamb\n3: Ode to Joy"
     );
 
     for (int i = 0; i < 5; i++) {
