@@ -33,8 +33,13 @@ Oscil<SIN2048_NUM_CELLS, AUDIO_RATE> harmonyOsc(SIN2048_DATA);
 int songIndex;
 int melodyIndex;
 int harmonyIndex;
-int melodyTimer;
-int harmonyTimer;
+unsigned long melodyTimer;
+unsigned long harmonyTimer;
+unsigned long melodyGapTimer;
+unsigned long harmonyGapTimer;
+bool melodyInGap = false;
+bool harmonyInGap = false;
+const int NOTE_GAP = 10;
 
 boolean songPlaying = false;
 
@@ -122,10 +127,14 @@ void updateSong() {
   // Check if the note needs to be advanced
   if((melodyIndex < melodyLength) && (millis() - melodyTimer) > (1000 / pgm_read_word(&melodyDurations[songIndex][melodyIndex]))) {
     melodyTimer = millis();
+    melodyGapTimer = millis();
+    melodyInGap = true;
     melodyIndex++;
   }
   if((harmonyIndex < harmonyLength) && (millis() - harmonyTimer) > (1000 / pgm_read_word(&harmonyDurations[songIndex][harmonyIndex]))) {
     harmonyTimer = millis();
+    harmonyGapTimer = millis();
+    harmonyInGap = true;
     harmonyIndex++;
   }
 
@@ -133,7 +142,13 @@ void updateSong() {
   // Only continue the song if either melody or frequency have notes left
   if (melodyIndex < melodyLength)
   {
-    melodyFreq = pgm_read_word(&melody[songIndex][melodyIndex]);
+    // Silence during gap, then play note
+    if (melodyInGap && (millis() - melodyGapTimer) < NOTE_GAP) {
+      melodyFreq = 0;
+    } else {
+      melodyInGap = false;
+      melodyFreq = pgm_read_word(&melody[songIndex][melodyIndex]);
+    }
     songPlaying = true;
   }
   else {
@@ -142,7 +157,13 @@ void updateSong() {
 
   if (harmonyIndex < harmonyLength)
   {
-    harmonyFreq = pgm_read_word(&harmony[songIndex][harmonyIndex]);
+    // Silence during gap, then play note
+    if (harmonyInGap && (millis() - harmonyGapTimer) < NOTE_GAP) {
+      harmonyFreq = 0;
+    } else {
+      harmonyInGap = false;
+      harmonyFreq = pgm_read_word(&harmony[songIndex][harmonyIndex]);
+    }
     songPlaying = true;
   }
   else {
