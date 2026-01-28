@@ -9,6 +9,7 @@
 #include <LiquidCrystal_I2C.h>
 // Mozzi is a polyphonic library for DAC output
 #include <MozziConfigValues.h>
+#define MOZZI_AUDIO_RATE 16384
 #define MOZZI_AUDIO_MODE MOZZI_OUTPUT_INTERNAL_DAC
 // #define MOZZI_AUDIO_PIN_1 A0
 #include <Mozzi.h>
@@ -27,8 +28,8 @@ const int melodyLEDs[5] = {3, 4, 5, 6, 7};
 const int ledNotes[5] = {NOTE_C4, NOTE_D4, NOTE_E4, NOTE_F4, NOTE_G4};
 
 // Limit to 2 notes at a time so that volume isn't limited too much
-Oscil<SIN2048_NUM_CELLS, AUDIO_RATE> melodyOsc(SIN2048_DATA);
-Oscil<SIN2048_NUM_CELLS, AUDIO_RATE> harmonyOsc(SIN2048_DATA);
+Oscil<SIN2048_NUM_CELLS, MOZZI_AUDIO_RATE> melodyOsc(SIN2048_DATA);
+Oscil<SIN2048_NUM_CELLS, MOZZI_AUDIO_RATE> harmonyOsc(SIN2048_DATA);
 
 int songIndex;
 int melodyIndex;
@@ -60,7 +61,7 @@ void setup() {
   }
 
   Serial.begin(9600);
-  // Start Mozzi with 128Hz polling rate for control
+  // Start Mozzi with 64Hz polling rate for control (less CPU load)
   startMozzi(128);
   // 12 bit DAC resolution
   analogWriteResolution(12);
@@ -85,11 +86,7 @@ void loop() {
   // Mozzi class uses this method to control DAC on A0
   audioHook();
   
-  if(songPlaying) {
-    updateLyrics();
-    updateSong();
-  }
-  else {
+  if(!songPlaying) {
     // Handle user Input with error checking
     if (Serial.available()){
       String input = Serial.readString();
@@ -97,17 +94,23 @@ void loop() {
       songIndex = input.toInt() - 1;
       if(songIndex >= 0 && songIndex <= 2) {
         songPlaying = true;
-        // Intialize global song variables
+        // Initialize global song variables
         melodyIndex = 0;
         harmonyIndex = 0;
+        melodyInGap = false;
+        harmonyInGap = false;
         melodyTimer = millis();
         harmonyTimer = millis();
         lyricsScrollTimer = millis();
 
+        // Set initial frequencies immediately so first note plays
+        melodyFreq = melody[songIndex][0];
+        harmonyFreq = harmony[songIndex][0];
+
         // Calculate total song duration from note durations
         int totalSongMs = 0;
         for (int i = 0; i < melodyLength; i++) {
-          int dur = pgm_read_word(&melodyDurations[songIndex][i]);
+          int dur = melodyDurations[songIndex][i];
           if (dur > 0) {
             totalSongMs += 1000 / dur + NOTE_GAP;
           }
@@ -145,10 +148,31 @@ void loop() {
   }
 }
 
-// Mozzi calls this method at 64Hz 
+// Mozzi calls this method at 64Hz
 void updateControl() {
-  melodyOsc.setFreq(melodyFreq);
-  harmonyOsc.setFreq(harmonyFreq);
+  static byte lcdCounter = 0;
+  static int lastMelodyFreq = -1;
+  static int lastHarmonyFreq = -1;
+
+  // Update song state FIRST, then set oscillator frequencies
+  if (songPlaying) {
+    updateSong();
+    // Only update LCD every 8th call (~8Hz) to reduce I2C overhead
+    if (++lcdCounter >= 8) {
+      lcdCounter = 0;
+      updateLyrics();
+    }
+  }
+
+  // Only update oscillators when frequency actually changes
+  if (melodyFreq != lastMelodyFreq) {
+    melodyOsc.setFreq(melodyFreq);
+    lastMelodyFreq = melodyFreq;
+  }
+  if (harmonyFreq != lastHarmonyFreq) {
+    harmonyOsc.setFreq(harmonyFreq);
+    lastHarmonyFreq = harmonyFreq;
+  }
 
   // Light up the appropriate LED
   for (int i = 0; i < 5; i++) {
@@ -160,49 +184,55 @@ void updateControl() {
 void updateSong() {
   songPlaying = false;
 
-  // Check if the note needs to be advanced
-  if((melodyIndex < melodyLength) && (millis() - melodyTimer) > (1000 / pgm_read_word(&melodyDurations[songIndex][melodyIndex]))) {
-    melodyTimer = millis();
-    melodyGapTimer = millis();
-    melodyInGap = true;
-    melodyIndex++;
-  }
-  if((harmonyIndex < harmonyLength) && (millis() - harmonyTimer) > (1000 / pgm_read_word(&harmonyDurations[songIndex][harmonyIndex]))) {
-    harmonyTimer = millis();
-    harmonyGapTimer = millis();
-    harmonyInGap = true;
-    harmonyIndex++;
+  // Check if the melody note needs to be advanced
+  int melodyDur = melodyDurations[songIndex][melodyIndex];
+  if (melodyIndex < melodyLength && melodyDur > 0) {
+    if ((millis() - melodyTimer) > (1000 / melodyDur)) {
+      melodyTimer = millis();
+      melodyGapTimer = millis();
+      melodyInGap = true;
+      melodyIndex++;
+      // Re-read duration at new index
+      melodyDur = melodyDurations[songIndex][melodyIndex];
+    }
   }
 
-  // Set the correct frequency, play a rest if there are no more notes
-  // Only continue the song if either melody or frequency have notes left
-  if (melodyIndex < melodyLength)
-  {
-    // Silence during gap, then play note
+  // Check if the harmony note needs to be advanced
+  int harmonyDur = harmonyDurations[songIndex][harmonyIndex];
+  if (harmonyIndex < harmonyLength && harmonyDur > 0) {
+    if ((millis() - harmonyTimer) > (1000 / harmonyDur)) {
+      harmonyTimer = millis();
+      harmonyGapTimer = millis();
+      harmonyInGap = true;
+      harmonyIndex++;
+      // Re-read duration at new index
+      harmonyDur = harmonyDurations[songIndex][harmonyIndex];
+    }
+  }
+
+  // Set melody frequency
+  if (melodyIndex < melodyLength && melodyDur > 0) {
     if (melodyInGap && (millis() - melodyGapTimer) < NOTE_GAP) {
       melodyFreq = 0;
     } else {
       melodyInGap = false;
-      melodyFreq = pgm_read_word(&melody[songIndex][melodyIndex]);
+      melodyFreq = melody[songIndex][melodyIndex];
     }
     songPlaying = true;
-  }
-  else {
+  } else {
     melodyFreq = 0;
   }
 
-  if (harmonyIndex < harmonyLength)
-  {
-    // Silence during gap, then play note
+  // Set harmony frequency
+  if (harmonyIndex < harmonyLength && harmonyDur > 0) {
     if (harmonyInGap && (millis() - harmonyGapTimer) < NOTE_GAP) {
       harmonyFreq = 0;
     } else {
       harmonyInGap = false;
-      harmonyFreq = pgm_read_word(&harmony[songIndex][harmonyIndex]);
+      harmonyFreq = harmony[songIndex][harmonyIndex];
     }
     songPlaying = true;
-  }
-  else {
+  } else {
     harmonyFreq = 0;
   }
 
@@ -274,12 +304,25 @@ void updateLyrics() {
   }
 }
 
-// Called internally by audioHook() very frequently
 AudioOutput updateAudio() {
-  // Sum the two oscillators and average to prevent clipping (5v DAC)
-  // Silence oscillators when their frequency is 0 (rest)
-  int mel = (melodyFreq > 0) ? melodyOsc.next() : 0;
-  int har = (harmonyFreq > 0) ? harmonyOsc.next() : 0;
-  int sample = (mel + har) / 2;
-  return MonoOutput::from8Bit(sample);
+  // Always call .next() to keep oscillators in sync
+  int mel = melodyOsc.next();
+  int har = harmonyOsc.next();
+
+  // Mute inactive oscillators
+  if (melodyFreq == 0) mel = 0;
+  if (harmonyFreq == 0) har = 0;
+
+  // Scale to 12-bit zero-centered (fromNBit expects signed values!)
+  // Each oscillator outputs -128 to 127
+  int sample;
+  if (melodyFreq > 0 && harmonyFreq > 0) {
+    // Both active: sum is -256 to 254, scale to 12-bit
+    sample = (mel + har) << 3;  // -> -2048..2032
+  } else {
+    // One or none active: -128 to 127, scale to 12-bit
+    sample = (mel + har) << 4;  // -> -2048..2032
+  }
+
+  return MonoOutput::fromNBit(12, sample);
 }
